@@ -231,12 +231,15 @@ function getArmCollisionScore(armMeshes, torsoMeshes, otherArmMeshes, armBounds,
 
 // グリッパーの位置とワールド姿勢を同時に合わせるダンピング付きIK
 function updateArmIk(armJoints, armVr, targetPosition, targetRotation, deltaSeconds) {
+  // 対象腕とエンドエフェクターの識別・参照を取得する
   const link4Name = armJoints.find(({ name }) => name.startsWith('link4_')).name
   const side = armJoints[0].name.endsWith('_left') ? 'left' : 'right'
   const endEffector = object3D_map[armJoints[armJoints.length - 1].name]
   if (!endEffector || armJoints.some(({ name }) => !object3D_map[name])) {
     return false
   }
+
+  // 対象腕・胴体・反対側腕の衝突判定用メッシュとバウンドを準備する
   const armMeshes = collectArmCollisionMeshes([
     object3D_map[`link5_${side}`],
     object3D_map[`link6_${side}`],
@@ -256,12 +259,15 @@ function updateArmIk(armJoints, armVr, targetPosition, targetRotation, deltaSeco
   const armBounds = armMeshes.map(() => new THREE.Box3())
   const torsoBounds = torsoMeshes.map(() => new THREE.Box3())
   const otherArmBounds = otherArmMeshes.map(() => new THREE.Box3())
+
+  // グリップの代表位置をワールド座標から計算する
   const getEndPosition = () => endEffector.getWorldPosition(new THREE.Vector3()).add(
     new THREE.Vector3(0, -0.165, -0.0202).applyQuaternion(
       endEffector.getWorldQuaternion(new THREE.Quaternion()),
     ),
   )
 
+  // IK計算の反復回数、ダンピング、速度制限などのパラメータを設定する
   const damping = 0.1
   const iterations = 5
   const maxJointSpeed = Math.PI
@@ -272,6 +278,8 @@ function updateArmIk(armJoints, armVr, targetPosition, targetRotation, deltaSeco
   const stepLimit = maxJointSpeed * frameTime / iterations
   const allJointIndices = armJoints.map((_, index) => index)
   const link4Index = armJoints.findIndex(({ name }) => name === link4Name)
+
+  // 選択したジョイント集合に対してダンピング付き最小二乗で角度変化を求める
   const solveJointSteps = (jacobian, error, jointIndices) => {
     const taskDimensions = error.length
     const normalMatrix = Array.from({ length: taskDimensions }, (_, row) =>
@@ -291,15 +299,20 @@ function updateArmIk(armJoints, armVr, targetPosition, targetRotation, deltaSeco
     }
     return steps
   }
+
+  // IK誤差が関節ステップ後にどれだけ残るかを計算する
   const residualMagnitude = (jacobian, error, steps) => Math.hypot(
     ...error.map((value, row) =>
       value - jacobian[row].reduce((sum, derivative, index) => sum + derivative * steps[index], 0)),
   )
 
+  // 位置と姿勢の目標誤差を反復的に減らす
   for (let iteration = 0; iteration < iterations; iteration += 1) {
     object3D_map.body_link0.updateWorldMatrix(true, true)
     const endPosition = getEndPosition()
     const endRotation = endEffector.getWorldQuaternion(new THREE.Quaternion())
+
+    // 現在姿勢と目標姿勢との差を位置誤差・クォータニオン誤差として求める
     const positionError = targetPosition.clone().sub(endPosition)
     const rotationError = targetRotation.clone().multiply(endRotation.invert()).normalize()
     if (rotationError.w < 0) {
@@ -315,6 +328,8 @@ function updateArmIk(armJoints, armVr, targetPosition, targetRotation, deltaSeco
       rotationError.y * rotationScale * orientationWeight,
       rotationError.z * rotationScale * orientationWeight,
     ]
+
+    // 各ジョイント軸による位置・姿勢へのヤコビアンを計算する
     const jacobian = Array.from({ length: 6 }, () => Array(armJoints.length).fill(0))
     for (let jointIndex = 0; jointIndex < armJoints.length; jointIndex += 1) {
       const { name, axis } = armJoints[jointIndex]
@@ -330,7 +345,10 @@ function updateArmIk(armJoints, armVr, targetPosition, targetRotation, deltaSeco
       jacobian[5][jointIndex] = worldAxis.z * orientationWeight
     }
 
+    // 全ジョイントの初期ステップをIKソルバーで計算する
     const steps = solveJointSteps(jacobian, error, allJointIndices)
+
+    // link4を負角度寄りに保つため、必要な場合はそのジョイントを優先して補正する
     const link4Angle = armVr.angles[link4Name]
     const preferredNegativeStep = link4Angle > 0
       ? Math.max(-stepLimit, -toRadian(link4Angle))
@@ -351,6 +369,7 @@ function updateArmIk(armJoints, armVr, targetPosition, targetRotation, deltaSeco
       }
     }
 
+    // link4の角度が可動範囲を超える場合、範囲内に制限して残りのジョイントを再調整する
     const nextLink4Angle = link4Angle + toAngle(steps[link4Index])
     if (nextLink4Angle < -140 || nextLink4Angle > 50) {
       const boundedAngle = Math.max(-140, Math.min(50, nextLink4Angle))
@@ -364,6 +383,7 @@ function updateArmIk(armJoints, armVr, targetPosition, targetRotation, deltaSeco
       }
     }
 
+    // 計算したステップを角度へ変換し、各ジョイントの可動範囲を適用する
     const previousAngles = Object.fromEntries(armJoints.map(({ name }) => [name, armVr.angles[name]]))
     const applySteps = (scale) => {
       for (let jointIndex = 0; jointIndex < armJoints.length; jointIndex += 1) {
@@ -375,6 +395,8 @@ function updateArmIk(armJoints, armVr, targetPosition, targetRotation, deltaSeco
         object3D_map[name].quaternion.setFromAxisAngle(axis, toRadian(armVr.angles[name]))
       }
     }
+
+    // 衝突スコアを確認し、衝突が増えるステップは縮小または不適用にする
     const startingCollisionScore = getArmCollisionScore(
       armMeshes, torsoMeshes, otherArmMeshes, armBounds, torsoBounds, otherArmBounds,
     )
