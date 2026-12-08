@@ -35,6 +35,7 @@ let registered = false
 const x_vec_base = new THREE.Vector3(1,0,0).normalize()
 const y_vec_base = new THREE.Vector3(0,1,0).normalize()
 const z_vec_base = new THREE.Vector3(0,0,1).normalize()
+const gripperIkLocalOffset = new THREE.Vector3(0, -0.07, -0.0205)
 
 // ジョイントのThree.jsオブジェクトと回転アニメーションの管理テーブル
 const object3D_map = {}
@@ -262,7 +263,7 @@ function updateArmIk(armJoints, armVr, targetPosition, targetRotation, deltaSeco
 
   // グリップの代表位置をワールド座標から計算する
   const getEndPosition = () => endEffector.getWorldPosition(new THREE.Vector3()).add(
-    new THREE.Vector3(0, -0.165, -0.0202).applyQuaternion(
+    gripperIkLocalOffset.clone().applyQuaternion(
       endEffector.getWorldQuaternion(new THREE.Quaternion()),
     ),
   )
@@ -270,7 +271,7 @@ function updateArmIk(armJoints, armVr, targetPosition, targetRotation, deltaSeco
   // IK計算の反復回数、ダンピング、速度制限などのパラメータを設定する
   const damping = 0.1
   const iterations = 5
-  const maxJointSpeed = Math.PI
+  const maxJointSpeed = Math.PI * 2
   const orientationWeight = 0.165
   const frameTime = Number.isFinite(deltaSeconds) && deltaSeconds > 0
     ? Math.max(1 / 120, Math.min(deltaSeconds, 1 / 20))
@@ -392,7 +393,7 @@ function updateArmIk(armJoints, armVr, targetPosition, targetRotation, deltaSeco
         armVr.angles[name] = name === link4Name
           ? Math.max(-140, Math.min(50, nextAngle))
           : constrainJointAngle(name, nextAngle, name.startsWith('link2_'))
-        object3D_map[name].quaternion.setFromAxisAngle(axis, toRadian(armVr.angles[name]))
+        object3D_map[name].quaternion.setFromAxisAngle(axis, toRadian(armVr.angles[name]))  //VRモードでジョイントを回す場所
       }
     }
 
@@ -801,7 +802,7 @@ export default function Home(props) {
               object3D_map.body_link0.updateWorldMatrix(true, true)
               const gripperPosition = gripperBase.getWorldPosition(new THREE.Vector3())
               const gripperRotation = gripperBase.getWorldQuaternion(new THREE.Quaternion())
-              const gripperVector = new THREE.Vector3(0, -0.165, -0.0202)
+              const gripperVector = gripperIkLocalOffset.clone()
                 .applyQuaternion(gripperRotation)
               const endPosition = gripperPosition.clone().add(gripperVector)
               const link4Name = `link4_${side}`
