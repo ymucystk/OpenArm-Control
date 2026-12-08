@@ -92,6 +92,7 @@ function createArmVrState(joints) {
     active: false,
     angles: Object.fromEntries(joints.map(({ name }) => [name, 0])),
     positionOffset: new THREE.Vector3(),
+    rotationOffset: new THREE.Quaternion(),
     gripLevel: 0,
     lastSyncTime: 0,
   }
@@ -817,11 +818,17 @@ export default function Home(props) {
                 delete rotate_table[name]
               })
               armVr.positionOffset.copy(endPosition.sub(controllerPosition))
+              const targetRotationAtTrigger = controllerRotation.clone().multiply(gripperRotationCorrection)
+              armVr.rotationOffset
+                .copy(gripperRotation)
+                .multiply(targetRotationAtTrigger.clone().invert())
               armVr.active = true
             }
 
             const targetPosition = controllerPosition.clone().add(armVr.positionOffset)
-            const targetRotation = controllerRotation.clone().multiply(gripperRotationCorrection)
+            const targetRotation = armVr.rotationOffset.clone().multiply(
+              controllerRotation.clone().multiply(gripperRotationCorrection),
+            )
             const ikUpdated = updateArmIk(armJoints, armVr, targetPosition, targetRotation, timeDelta / 1000)
             if ((ikUpdated || gripChanged) && performance.now() - armVr.lastSyncTime > 100) {
               syncArmState(armVr, syncControls)
