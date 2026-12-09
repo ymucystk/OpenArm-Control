@@ -711,9 +711,12 @@ export default function Home(props) {
           this.vrActive = false
         },
         tick: function (time, timeDelta) {
+          // WebXRセッションから現在のシーンとXRレンダラーを取得する
           const scene = this.el
           const xr = scene.renderer && scene.renderer.xr
           const session = xr && xr.getSession()
+          
+          // VRセッション外ではカメラ高さとVRモードを通常状態に戻し、腕の制御を解除する
           if (!session) {
             if (this.vrActive) {
               set_c_pos_y(1.4)
@@ -735,6 +738,7 @@ export default function Home(props) {
             return
           }
 
+          // VRセッション中はカメラ高さと左右の腕・VRモードを有効化する
           if (!this.vrActive) {
             set_c_pos_y(1)
             this.vrActive = true
@@ -742,10 +746,15 @@ export default function Home(props) {
           setVrMode(true)
           leftArmVr.inVr = true
           rightArmVr.inVr = true
+          
+          // 左右のコントローラー入力と現在のXRポーズを取得する
           const sources = Array.from(session.inputSources)
           const frame = scene.frame || xr.getFrame()
           const referenceSpace = xr.getReferenceSpace()
+          
+          // 各腕ごとにトリガー、グリップ、コントローラー姿勢からIK制御を行う
           const processArmInput = (side, armVr, armJoints, inputSource, syncControls) => {
+            // 対応するコントローラーがない場合は腕のVR制御とトリガー状態を解除する
             if (!inputSource) {
               if (armVr.active) {
                 armVr.active = false
@@ -755,6 +764,7 @@ export default function Home(props) {
               return
             }
 
+            // ゲームパッドのトリガーとグリップ入力から指の開閉量を算出する
             const buttons = inputSource.gamepad && inputSource.gamepad.buttons
             const triggerButton = buttons && buttons[0]
             const gripButton = buttons && buttons[1]
@@ -765,6 +775,7 @@ export default function Home(props) {
             const gripChanged = Math.abs(gripLevel - armVr.gripLevel) > 0.001
             setArmGripperLevel(side, armVr, gripLevel)
 
+            // トリガーが離されている間は腕のアクティブ状態を解除する
             if (!triggerPressed) {
               if (armVr.active) {
                 armVr.active = false
@@ -774,6 +785,7 @@ export default function Home(props) {
               return
             }
 
+            // コントローラーのグリップ位置と姿勢を取得し、シーン座標系へ変換する
             const gripPose = inputSource.gripSpace && frame && referenceSpace
               ? frame.getPose(inputSource.gripSpace, referenceSpace)
               : null
@@ -797,6 +809,7 @@ export default function Home(props) {
               gripPose.transform.orientation.w,
             ).premultiply(rigRotation)
 
+            // トリガーを初回押下したときは現在の腕姿勢を基準オフセットとして保存する
             if (!armVr.active || !this.previousTrigger[side]) {
               if (armJoints.some(({ name }) => !object3D_map[name])) return
               const gripperBase = object3D_map[`gripper_base_${side}`]
@@ -825,17 +838,20 @@ export default function Home(props) {
               armVr.active = true
             }
 
+            // コントローラーの現在位置・姿勢にオフセットを加え、腕のIKを更新する
             const targetPosition = controllerPosition.clone().add(armVr.positionOffset)
             const targetRotation = armVr.rotationOffset.clone().multiply(
               controllerRotation.clone().multiply(gripperRotationCorrection),
             )
             const ikUpdated = updateArmIk(armJoints, armVr, targetPosition, targetRotation, timeDelta / 1000)
+            // IKまたはグリップ状態に変化があり、前回同期から一定時間経過している場合に表示を同期する
             if ((ikUpdated || gripChanged) && performance.now() - armVr.lastSyncTime > 100) {
               syncArmState(armVr, syncControls)
             }
             this.previousTrigger[side] = true
           }
 
+          // 左右のコントローラー入力をそれぞれの腕制御へ渡す
           const leftInput = sources.find((source) => source.handedness === 'left')
           const rightInput = sources.find((source) => source.handedness === 'right')
           processArmInput('left', leftArmVr, leftArmJoints, leftInput, syncLeftArmControls)
