@@ -36,6 +36,8 @@ const x_vec_base = new THREE.Vector3(1,0,0).normalize()
 const y_vec_base = new THREE.Vector3(0,1,0).normalize()
 const z_vec_base = new THREE.Vector3(0,0,1).normalize()
 const gripperIkLocalOffset = new THREE.Vector3(0, -0.07, -0.0205)
+const robotOpacity = 0.5
+const bodyOpacity = 0.3
 
 // ジョイントのThree.jsオブジェクトと回転アニメーションの管理テーブル
 const object3D_map = {}
@@ -668,6 +670,22 @@ export default function Home(props) {
         schema: {type: 'string', default: ''},
         init: function () {
           console.log(this.data)
+          const applyRobotTransparency = () => {
+            this.el.object3D.traverse((object) => {
+              if (!object.isMesh) return
+              const materials = Array.isArray(object.material) ? object.material : [object.material]
+              materials.forEach((material) => {
+                if (!material) return
+                material.transparent = true
+                material.opacity = this.data === 'body_link0' ? bodyOpacity : robotOpacity
+                material.depthWrite = false
+                material.needsUpdate = true
+              })
+            })
+          }
+          this.applyRobotTransparency = applyRobotTransparency
+          this.el.addEventListener('model-loaded', applyRobotTransparency)
+          applyRobotTransparency()
           if(Object.hasOwn(object3D_map,this.data)){
             object3D_map[this.data] = this.el.object3D
             const wk = joint_pos[this.data]
@@ -679,6 +697,9 @@ export default function Home(props) {
           }
         },
         remove: function () {
+          if (this.applyRobotTransparency) {
+            this.el.removeEventListener('model-loaded', this.applyRobotTransparency)
+          }
           if(Object.hasOwn(object3D_map,this.data)){
             object3D_map[this.data] = this.el.object3D
             const wk = joint_pos[this.data]
