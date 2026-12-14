@@ -36,8 +36,8 @@ const x_vec_base = new THREE.Vector3(1,0,0).normalize()
 const y_vec_base = new THREE.Vector3(0,1,0).normalize()
 const z_vec_base = new THREE.Vector3(0,0,1).normalize()
 const gripperIkLocalOffset = new THREE.Vector3(0, -0.07, -0.0205)
-const robotOpacity = 0.5
-const bodyOpacity = 0.3
+const robotOpacity = 0.8
+const bodyOpacity = 0.1
 
 // ジョイントのThree.jsオブジェクトと回転アニメーションの管理テーブル
 const object3D_map = {}
@@ -671,7 +671,9 @@ export default function Home(props) {
         init: function () {
           console.log(this.data)
           const applyRobotTransparency = () => {
-            this.el.object3D.traverse((object) => {
+            const modelRoot = this.el.getObject3D('mesh')
+            if (!modelRoot) return
+            modelRoot.traverse((object) => {
               if (!object.isMesh) return
               const materials = Array.isArray(object.material) ? object.material : [object.material]
               materials.forEach((material) => {
