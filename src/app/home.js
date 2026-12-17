@@ -36,7 +36,6 @@ const x_vec_base = new THREE.Vector3(1,0,0).normalize()
 const y_vec_base = new THREE.Vector3(0,1,0).normalize()
 const z_vec_base = new THREE.Vector3(0,0,1).normalize()
 const gripperIkLocalOffset = new THREE.Vector3(0, -0.07, -0.0205)
-const robotOpacity = 0.8
 const bodyOpacity = 0.1
 
 // ジョイントのThree.jsオブジェクトと回転アニメーションの管理テーブル
@@ -678,9 +677,15 @@ export default function Home(props) {
               const materials = Array.isArray(object.material) ? object.material : [object.material]
               materials.forEach((material) => {
                 if (!material) return
-                material.transparent = true
-                material.opacity = this.data === 'body_link0' ? bodyOpacity : robotOpacity
-                material.depthWrite = false
+                if (this.data === 'body_link0') {
+                  material.transparent = true
+                  material.opacity = bodyOpacity
+                  material.depthWrite = false
+                } else {
+                  material.transparent = false
+                  material.opacity = 1
+                  material.depthWrite = true
+                }
                 material.needsUpdate = true
               })
             })
