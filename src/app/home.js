@@ -677,15 +677,10 @@ export default function Home(props) {
               const materials = Array.isArray(object.material) ? object.material : [object.material]
               materials.forEach((material) => {
                 if (!material) return
-                if (this.data === 'body_link0') {
-                  material.transparent = true
-                  material.opacity = bodyOpacity
-                  material.depthWrite = false
-                } else {
-                  material.transparent = false
-                  material.opacity = 1
-                  material.depthWrite = true
-                }
+                const isOpaquePart = this.data.startsWith('gripper_base_') || this.data.startsWith('finger_')
+                material.transparent = !isOpaquePart
+                material.opacity = isOpaquePart ? 1 : bodyOpacity
+                material.depthWrite = isOpaquePart
                 material.needsUpdate = true
               })
             })
