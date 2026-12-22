@@ -3,17 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "dev-https": "next dev --experimental-https",
-    "build": "next build",
+    "dev": "next dev --webpack",
+    "dev-https": "next dev --experimental-https --webpack",
+    "build": "next build --webpack",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "eslint ."
   },
   "dependencies": {
-    "aframe": "1.6",
-    "bootstrap": "5",
-    "next": "15",
-    "react": "19",
-    "react-dom": "19"
+    "aframe": "~1.8.0",
+    "bootstrap": "^5.3.9",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "eslint-config-next": "16.5.3"
   }
 }
